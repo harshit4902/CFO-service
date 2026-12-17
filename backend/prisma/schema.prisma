@@ -1,0 +1,109 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  ANALYST
+  CUSTOMER
+}
+
+enum UserStatus {
+  PENDING
+  ACTIVE
+  DISABLED
+}
+
+enum OtpPurpose {
+  ADMIN_LOGIN
+  PASSWORD_RESET
+}
+
+enum ActionTokenPurpose {
+  ANALYST_ACTIVATION
+  PASSWORD_RESET
+}
+
+model User {
+  id           String     @id @default(uuid()) @db.Uuid
+  name         String?    @db.VarChar(100)
+  email        String     @unique @db.VarChar(255)
+  passwordHash String?
+  role         Role
+  status       UserStatus @default(PENDING)
+  branchName   String?    @db.VarChar(150)
+  createdById  String?    @db.Uuid
+  tokenVersion Int        @default(0)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  createdBy       User?          @relation("AdminCreatedAnalysts", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAnalysts User[]         @relation("AdminCreatedAnalysts")
+  otpChallenges   OTPChallenge[]
+  actionTokens    ActionToken[]
+
+  @@index([role])
+  @@index([status])
+  @@index([createdById])
+}
+
+model PendingRegistration {
+  id            String   @id @default(uuid()) @db.Uuid
+  name          String   @db.VarChar(100)
+  email         String   @unique @db.VarChar(255)
+  passwordHash  String
+  otpHash       String
+  otpExpiresAt  DateTime
+  otpAttempts   Int      @default(0)
+  lastOtpSentAt DateTime @default(now())
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([otpExpiresAt])
+}
+
+model OTPChallenge {
+  id         String     @id @default(uuid()) @db.Uuid
+  userId     String     @db.Uuid
+  purpose    OtpPurpose
+  otpHash    String
+  expiresAt  DateTime
+  attempts   Int        @default(0)
+  lastSentAt DateTime   @default(now())
+  consumedAt DateTime?
+  createdAt  DateTime   @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, purpose])
+  @@index([expiresAt])
+}
+
+model ActionToken {
+  id         String             @id @default(uuid()) @db.Uuid
+  userId     String             @db.Uuid
+  purpose    ActionTokenPurpose
+  tokenHash  String             @unique
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime           @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, purpose])
+  @@index([expiresAt])
+}
+
+model RevokedToken {
+  id        String   @id @default(uuid()) @db.Uuid
+  tokenId   String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([expiresAt])
+}
